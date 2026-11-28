@@ -552,16 +552,17 @@ def register(app,actor,permit,conn,event):
             except LookupError as e:raise HTTPException(404,str(e)) from e
             except ValueError as e:raise HTTPException(409,str(e)) from e
     @app.get('/api/acquisition-runs/{run_id}/properties')
-    def properties(run_id:str,q:str=Query(default='',max_length=64),limit:int=Query(default=25,ge=1,le=100),offset:int=Query(default=0,ge=0),reported_units:int|None=Query(None,ge=2,le=4),who=Depends(allowed)):
+    def properties(run_id:str,q:str=Query(default='',max_length=64),limit:int=Query(default=25,ge=1,le=100),offset:int=Query(default=0,ge=0),reported_units:int|None=Query(None,ge=2,le=4),cursor:str|None=Query(None,max_length=81),who=Depends(allowed)):
         with conn() as db:
             try:
-                run=runs.get(db,run_id);out=runs.properties(db,run['snapshot_id'],q,limit,offset,reported_units=reported_units)
+                run=runs.get(db,run_id);out=runs.properties(db,run['snapshot_id'],q,limit,offset,reported_units=reported_units,cursor=cursor)
                 import json
                 for item in out['items']:
                     row=db.execute('SELECT result FROM acq_results WHERE run_id=? AND parcel_key=?',(run_id,item['parcel_key'])).fetchone()
                     item['run_result']=json.loads(row[0]) if row else None
                 return out
             except LookupError as e:raise HTTPException(404,str(e)) from e
+            except ValueError as e:raise HTTPException(422,str(e)) from e
     # Explicit filtered cohorts are research selections, not verified legal unit groups.
     from .core import acquisition_cohorts as cohorts
 

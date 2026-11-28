@@ -182,7 +182,7 @@ def step(db,run_id,version,action,lease_id=None):
     return get(db,run_id)
 
 
-def properties(db, snapshot_id, q, limit, offset, *, reported_units=None):
+def properties(db, snapshot_id, q, limit, offset, *, reported_units=None, cursor=None):
     r=db.execute('SELECT manifest,total FROM acq_snapshots WHERE id=?',(snapshot_id,)).fetchone()
     if r is None:raise LookupError('Snapshot not found')
     snapshot_available(db, snapshot_id)
@@ -192,9 +192,23 @@ def properties(db, snapshot_id, q, limit, offset, *, reported_units=None):
         criteria += " AND json_extract(record, '$.reported_units')=?"
         params += (reported_units,)
     count = db.execute(f"SELECT count(*) FROM acq_parcels WHERE {criteria}", params).fetchone()[0]
-    rows = db.execute(f"SELECT record FROM acq_parcels WHERE {criteria} ORDER BY ordinal LIMIT ? OFFSET ?",
-                      (*params, limit, offset))
-    return {'snapshot_id':snapshot_id,'manifest':json.loads(r['manifest']),'matches':count,'offset':offset,'items':[json.loads(x[0]) for x in rows]}
+    scope = sha([snapshot_id, q, reported_units])
+    if cursor is not None:
+        if offset:
+            raise ValueError("Use either cursor or offset")
+        tag, _, position = cursor.partition(":")
+        if tag != scope or not position.isascii() or not position.isdecimal() or len(position) > 16:
+            raise ValueError("Cursor does not match this parcel search")
+        ordinal = int(position)
+        if ordinal >= r['total']:
+            raise ValueError("Cursor is outside this snapshot")
+        criteria += " AND ordinal>?"
+        params += (ordinal,)
+    rows = db.execute(f"SELECT ordinal,record FROM acq_parcels WHERE {criteria} ORDER BY ordinal LIMIT ? OFFSET ?",
+                      (*params, limit + 1, offset)).fetchall()
+    next_cursor = f"{scope}:{rows[limit - 1][0]}" if len(rows) > limit else None
+    return {'snapshot_id':snapshot_id,'manifest':json.loads(r['manifest']),'matches':count,'offset':offset,
+            'next_cursor':next_cursor,'items':[json.loads(row[1]) for row in rows[:limit]]}
 
 
 def verify_batch(db, run_id, start):
