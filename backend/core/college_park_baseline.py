@@ -96,6 +96,13 @@ def load_verified_baseline(root):
             or Decimal(tip["fy2026_programmed"]) - components["FDOT_LAP"]
             != Decimal(tip["difference_from_city_reported_lap"])):
         raise ValueError("Edgewater funding phases do not reconcile")
+    design = funding.get("design_phase_council_record")
+    if design and (
+        design["fdot_project"].split("-", 2)[:2] == council["fdot_project"].split("-", 2)[:2]
+        or Decimal(design["published_federal_share_usd"]) + Decimal(design["published_local_share_usd"])
+        != Decimal(design["published_additional_design_cost_usd"])
+    ):
+        raise ValueError("Edgewater design cost or project phase does not reconcile")
 
     operations_source = baseline.get("district_operations_context")
     operations = None

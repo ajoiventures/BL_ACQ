@@ -26,6 +26,12 @@ type BaselineReadback = {
     scope: string;
   };
   edgewater_funding: {
+    design_phase_council_record?: {
+      date: string;
+      documentary_number: string;
+      published_additional_design_cost_usd: string;
+      source: string;
+    };
     records: {
       phase: string;
       source: string;
@@ -164,6 +170,11 @@ export default function CollegeParkBaseline({
           </div>
         )}</dl>
         <p>For the roundabout, the regional program lists {Number(data.edgewater_funding.regional_tip_comparison.difference_from_city_reported_lap).toLocaleString('en-US', {style: 'currency', currency: 'USD'})} more in fiscal 2026 than the city-reported FDOT amount. <a href={data.edgewater_funding.regional_tip_comparison.source}>Regional program</a></p>
+        {data.edgewater_funding.design_phase_council_record && <div>
+          <h3>Design authorization</h3>
+          <p>On {data.edgewater_funding.design_phase_council_record.date}, City Council authorized {Number(data.edgewater_funding.design_phase_council_record.published_additional_design_cost_usd).toLocaleString('en-US', {style: 'currency', currency: 'USD'})} in additional design costs. Agreement execution and disbursement remain unverified.</p>
+          <p><a href={data.edgewater_funding.design_phase_council_record.source}>Council record {data.edgewater_funding.design_phase_council_record.documentary_number}</a></p>
+        </div>}
         <p>{data.edgewater_funding.scope}</p>
       </details>
       {data.district_operations && <details>
