@@ -20,6 +20,8 @@ def now(): return datetime.now(timezone.utc).isoformat()
 def initialize(db):
     db.execute('CREATE TABLE IF NOT EXISTS acq_snapshots(id TEXT PRIMARY KEY, manifest TEXT NOT NULL, total INTEGER NOT NULL)')
     db.execute('CREATE TABLE IF NOT EXISTS acq_parcels(snapshot_id TEXT NOT NULL, ordinal INTEGER NOT NULL, parcel_key TEXT NOT NULL, record TEXT NOT NULL, PRIMARY KEY(snapshot_id,ordinal),UNIQUE(snapshot_id,parcel_key),FOREIGN KEY(snapshot_id) REFERENCES acq_snapshots(id))')
+    db.execute("""CREATE INDEX IF NOT EXISTS acq_parcels_reported_units
+        ON acq_parcels(snapshot_id, json_extract(record, '$.reported_units'), ordinal)""")
     db.execute('CREATE TABLE IF NOT EXISTS acq_runs(id TEXT PRIMARY KEY,request_id TEXT UNIQUE NOT NULL,snapshot_id TEXT NOT NULL,backend TEXT NOT NULL,batch_size INTEGER NOT NULL,state TEXT NOT NULL,cursor INTEGER NOT NULL,total INTEGER NOT NULL,version INTEGER NOT NULL,error TEXT,created TEXT NOT NULL, FOREIGN KEY(snapshot_id) REFERENCES acq_snapshots(id))')
     db.execute('CREATE TABLE IF NOT EXISTS acq_batches(run_id TEXT NOT NULL,start INTEGER NOT NULL,end INTEGER NOT NULL,receipt TEXT NOT NULL,PRIMARY KEY(run_id,start),FOREIGN KEY(run_id) REFERENCES acq_runs(id))')
     db.execute('CREATE TABLE IF NOT EXISTS acq_results(run_id TEXT NOT NULL,parcel_key TEXT NOT NULL,result TEXT NOT NULL,PRIMARY KEY(run_id,parcel_key),FOREIGN KEY(run_id) REFERENCES acq_runs(id))')
@@ -186,8 +188,11 @@ def properties(db, snapshot_id, q, limit, offset, *, reported_units=None, cursor
     r=db.execute('SELECT manifest,total FROM acq_snapshots WHERE id=?',(snapshot_id,)).fetchone()
     if r is None:raise LookupError('Snapshot not found')
     snapshot_available(db, snapshot_id)
-    criteria = "snapshot_id=? AND instr(parcel_key,?)>0"
-    params = (snapshot_id, q)
+    criteria = "snapshot_id=?"
+    params = (snapshot_id,)
+    if q:
+        criteria += " AND instr(parcel_key,?)>0"
+        params += (q,)
     if reported_units is not None:
         criteria += " AND json_extract(record, '$.reported_units')=?"
         params += (reported_units,)
