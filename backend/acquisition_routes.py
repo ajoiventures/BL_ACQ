@@ -204,9 +204,7 @@ def register(app,actor,permit,conn,event):
             except ValueError as e:raise HTTPException(409,str(e)) from e
     @app.get('/api/acquisition-runs/sources')
     def available_sources(who=Depends(allowed)):
-        if runs.sample_mode():
-            return {"sources": ["demo"]}
-        sources = ["retained"]
+        sources = ["demo"] if runs.sample_mode() else ["retained"]
         if runs.orange_research_enabled():
             sources.append("orange_2026_final_roll")
         if runs.seminole_archive():
