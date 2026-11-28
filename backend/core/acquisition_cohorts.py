@@ -24,7 +24,7 @@ def index_snapshot(db,key):
     if db.execute('SELECT 1 FROM acq_indexed_snapshots WHERE snapshot_id=?',(key,)).fetchone():return
     for row in db.execute('SELECT parcel_key,record FROM acq_parcels WHERE snapshot_id=?',(key,)):
         r=json.loads(row['record'])
-        db.executemany('INSERT INTO acq_observation_index VALUES(?,?,?,?,?)',[(key,row['parcel_key'],o['feature_id'],o['city'].strip().casefold(),o['use_code']) for o in r.get('source_observations',[])])
+        db.executemany('INSERT INTO acq_observation_index VALUES(?,?,?,?,?)',[(key,row['parcel_key'],o['feature_id'],(o.get('city') or '').strip().casefold(),o.get('use_code') or '') for o in r.get('source_observations',[])])
     db.execute('INSERT INTO acq_indexed_snapshots VALUES(?)',(key,))
 
 def filters(city='',use_code=''):
@@ -91,7 +91,10 @@ def evidence(db,key,parcel):
 
 def export_csv(db,cid):
     c=get(db,cid)
-    if c["manifest"]["source_manifest"].get("research_quarantine_required"):
+    source = c["manifest"]["source_manifest"]
+    if source.get("synthetic"):
+        raise ValueError("Synthetic parcels have no authoritative QGIS join identifiers")
+    if source.get("research_quarantine_required"):
         raise ValueError("Source review is required before bulk export")
     if c['total']>LIMIT_EXPORT:raise ValueError('Cohort exceeds bounded GIS attribute export limit')
     out=io.StringIO(newline='');w=csv.writer(out);w.writerow(['parcel_key','county_fips','county_parcel_id','snapshot_id','cohort_id','source_use_codes','source_city_candidates','corridor_spine_match','legal_units','verification','geometry_status'])
