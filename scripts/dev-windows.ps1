@@ -1,6 +1,7 @@
 param(
     [ValidateRange(1024, 65535)][int]$Port = 3000,
     [string]$Python = 'python',
+    [switch]$Retained,
     [switch]$Check
 )
 
@@ -27,7 +28,9 @@ foreach ($portToCheck in 8000, $Port) {
 
 $demoToken = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
 $null = New-Item -ItemType Directory -Path (Join-Path $root 'data') -Force
-$database = Join-Path $root 'data/demo.db'
+$databaseName = if ($Retained) { 'acquisition-mvp.db' } else { 'demo.db' }
+$database = Join-Path $root "data/$databaseName"
+$sampleMode = if ($Retained) { '0' } else { '1' }
 $jobs = @()
 function Wait-Ready($Job, $Url) {
     $deadline = [DateTime]::UtcNow.AddSeconds(60)
@@ -46,9 +49,9 @@ function Wait-Ready($Job, $Url) {
 }
 
 try {
-    $api = Start-Job -WorkingDirectory $root -ArgumentList $pythonExe, $database, $demoToken -ScriptBlock {
-        param($exe, $db, $token)
-        $env:BR_SAMPLE_MODE = '1'
+    $api = Start-Job -WorkingDirectory $root -ArgumentList $pythonExe, $database, $demoToken, $sampleMode -ScriptBlock {
+        param($exe, $db, $token, $mode)
+        $env:BR_SAMPLE_MODE = $mode
         $env:BR_DB = $db
         $env:BR_FOUNDER_TOKEN = $token
         & $exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
@@ -64,7 +67,7 @@ try {
     }
     $jobs += $web
     Wait-Ready $web "http://127.0.0.1:$Port/api/ready"
-    Write-Host "Black River acquisition demo is ready at http://127.0.0.1:$Port/acquisition"
+    Write-Host "Black River Acquisition Control is ready at http://127.0.0.1:$Port/acquisition"
     if (!$Check) {
         Write-Host 'Press Ctrl+C to stop both servers.'
         Wait-Job -Job $jobs -Any | Out-Null

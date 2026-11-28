@@ -186,10 +186,10 @@ def register(app,actor,permit,conn,event):
             listed = []
             for row in db.execute('SELECT * FROM acq_runs ORDER BY created DESC LIMIT 50'):
                 try:
-                    runs.snapshot_available(db, row['snapshot_id'])
+                    manifest = runs.snapshot_available(db, row['snapshot_id'])
                 except LookupError:
                     continue
-                listed.append(dict(row))
+                listed.append({**dict(row), 'snapshot_source': manifest.get('snapshot_source', 'retained')})
             return listed
     @app.post('/api/acquisition-runs')
     def start_run(body:Start,who=Depends(writer)):
