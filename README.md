@@ -17,17 +17,13 @@ On macOS, Linux or WSL, run:
 BR_SAMPLE_MODE=1 BR_DB=data/demo.db npm run dev
 ```
 
-On native Windows, start the API in PowerShell:
+On native Windows with PowerShell 7, start both servers from the repository root:
 
 ```powershell
-New-Item -ItemType Directory -Path data -Force | Out-Null
-$env:BR_SAMPLE_MODE = '1'
-$env:BR_DB = 'data/demo.db'
-$env:BR_FOUNDER_TOKEN = python -c "import secrets; print(secrets.token_urlsafe(32))"
-$env:BR_PROXY_AUTH_MODE = 'local-founder'
-Start-Job -ScriptBlock { python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 } -WorkingDirectory (Get-Location).Path
-npm.cmd exec -- next dev --hostname 127.0.0.1 --port 3000
+pwsh -File scripts/dev-windows.ps1
 ```
+
+The launcher waits for the API and frontend to be ready, prints the acquisition URL, and stops both processes on exit. Use `-Python` to point to a virtual environment interpreter or `-Port` to change the frontend port.
 
 Open `http://127.0.0.1:3000/acquisition`, select CPU reference, create a run and run the pipeline. All four records remain on research hold.
 
