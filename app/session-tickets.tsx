@@ -6,6 +6,7 @@ type Ticket={id:string;version:number;title:string;area:string;status:string;eff
 export default function SessionTickets(){
  const [rows,setRows]=useState<Ticket[]>([]),[query,setQuery]=useState(''),[error,setError]=useState('');
  const [loaded,setLoaded]=useState(false);
+ const [readyOnly,setReadyOnly]=useState(false);
  const [refreshVersion,setRefreshVersion]=useState(0);
  useEffect(()=>{
   const id=new URLSearchParams(window.location.search).get('ticket');
@@ -36,14 +37,27 @@ export default function SessionTickets(){
  const unmetPrerequisites=(ticket:Ticket)=>ticket.dependencies.filter(id=>!closedIds.has(id));
  const readyForReview=awaitingReview.filter(ticket=>unmetPrerequisites(ticket).length===0).length;
  const blocked=rows.filter(ticket=>displayStatus(ticket)==='blocked').length;
- const filtered=rows.filter(r=>[r.id,r.title,displayStatus(r),r.area,r.owner,r.leader].join(' ').toLowerCase().includes(query.toLowerCase()));
+ const openRows=rows.filter(ticket=>displayStatus(ticket)!=='closed');
+ const readyRows=openRows.filter(ticket=>displayStatus(ticket)!=='blocked'&&unmetPrerequisites(ticket).length===0);
+ const readyIds=new Set(readyRows.map(ticket=>ticket.id));
+ const unlocks=new Map<string,number>();
+ for(const ticket of openRows){
+  const pending=unmetPrerequisites(ticket);
+  if(pending.length===1)unlocks.set(pending[0],(unlocks.get(pending[0])??0)+1);
+ }
+ const rank=(ticket:Ticket)=>readyIds.has(ticket.id)?0:displayStatus(ticket)==='closed'?2:1;
+ const filtered=rows
+  .filter(r=>(!readyOnly||readyIds.has(r.id))&&[r.id,r.title,displayStatus(r),r.area,r.owner,r.leader].join(' ').toLowerCase().includes(query.toLowerCase()))
+  .sort((a,b)=>rank(a)-rank(b)||(unlocks.get(b.id)??0)-(unlocks.get(a.id)??0)||a.id.localeCompare(b.id));
  return <section className="panel" style={{padding:'1.4rem',marginBottom:'1rem'}}><h2>Session tickets</h2>
  {loaded&&<p role="status"><strong>{rows.length-closed} remaining</strong> · {closed} closed · {rows.length} total · {readyForReview} review requested · {awaitingReview.length-readyForReview} with open prerequisites · {blocked} blocked</p>}
  <label>Find by workstream, owner, status or ID <input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Acquisition"/></label>
- {error&&<p role="alert">{error}</p>}{loaded&&query&&<p>{filtered.length} matching tickets</p>}
+ <label style={{display:'block'}}><input type="checkbox" checked={readyOnly} onChange={e=>setReadyOnly(e.target.checked)}/> Only tickets with closed prerequisites ({readyRows.length})</label>
+ {error&&<p role="alert">{error}</p>}{loaded&&(query||readyOnly)&&<p>{filtered.length} matching tickets</p>}
  <div style={{maxHeight:'25rem',overflow:'auto'}}>{filtered.map(r=><details key={r.id} open={query===r.id} id={r.id} style={{padding:'.6rem 0',borderBottom:'1px solid #474440'}}>
  <summary>{r.id} · {r.title} · {displayStatus(r).replaceAll('_',' ')}</summary>
  <p>{r.area} · {r.leader} / {r.owner}</p>
+ {Boolean(unlocks.get(r.id))&&<p>Sole unfinished prerequisite for {unlocks.get(r.id)} other tickets.</p>}
  {r.canonical_approval&&<p><strong>Canonical approval</strong> {r.canonical_approval.authority} · {r.canonical_approval.scope}. Runtime review history is unchanged.</p>}
  {displayStatus(r)==='review_required'&&<p><strong>Completion</strong>{' '}
  {unmetPrerequisites(r).length>0?`Close ${unmetPrerequisites(r).join(', ')} first.`:'Prerequisites are closed. Record completion evidence to close.'}</p>}
