@@ -98,13 +98,20 @@ def seminole_archive():
     return os.getenv('BR_SEMINOLE_RESEARCH_ARCHIVE')
 
 
+def enabled_quarantined_sources():
+    return [source for source, enabled in (
+        ("orange_2026_final_roll", orange_research_enabled()),
+        (seminole_roll.SOURCE, bool(seminole_archive())),
+    ) if enabled]
+
+
 def snapshot_available(db, snapshot_id):
     record = db.execute("SELECT manifest FROM acq_snapshots WHERE id=?", (snapshot_id,)).fetchone()
     if record is None:
         raise LookupError("Snapshot not found")
     manifest = json.loads(record[0])
-    enabled = seminole_archive() if manifest.get("snapshot_source") == seminole_roll.SOURCE else orange_research_enabled()
-    if manifest.get("research_quarantine_required") and not enabled:
+    if (manifest.get("research_quarantine_required")
+            and manifest.get("snapshot_source") not in enabled_quarantined_sources()):
         raise LookupError("Research snapshot is unavailable")
     return manifest
 

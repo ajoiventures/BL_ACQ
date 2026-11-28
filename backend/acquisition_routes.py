@@ -468,7 +468,7 @@ def register(app,actor,permit,conn,event):
     def read_worker_dispatch(limit: int = Query(20, ge=1, le=100), who=Depends(allowed)):
         with conn() as db:
             ready = tasks.dispatchable(
-                db, limit=limit, include_quarantined=runs.orange_research_enabled(), now=time.time(),
+                db, limit=limit, enabled_quarantined_sources=runs.enabled_quarantined_sources(), now=time.time(),
             )
         return Response(runs.encode({"tasks": ready, "scope": "INTERNAL_RESEARCH_ONLY"}),
                         media_type="application/json", headers={"Cache-Control": "private, no-store"})

@@ -1,4 +1,6 @@
 """Durable, operator-enqueued acquisition work bound to one run and batch budget."""
+import json
+
 from . import acquisition_leases as leases
 
 def initialize(db):
@@ -110,7 +112,7 @@ def release(db, run_id, lease_id):
     return removed
 
 
-def dispatchable(db, *, limit, include_quarantined, now):
+def dispatchable(db, *, limit, enabled_quarantined_sources, now):
     """Read the durable task outbox without granting a lease."""
     rows = db.execute("""
         SELECT t.id AS task_id,t.run_id,r.version AS run_version,r.backend AS requested_backend,
@@ -122,7 +124,8 @@ def dispatchable(db, *, limit, include_quarantined, now):
         WHERE t.state IN ('QUEUED','RUNNING') AND r.state IN ('READY','RUNNING')
           AND t.committed_batches<t.requested_batches
           AND (l.run_id IS NULL OR l.expires_at<=?)
-          AND (? OR NOT coalesce(json_extract(s.manifest,'$.research_quarantine_required'),0))
+          AND (NOT coalesce(json_extract(s.manifest,'$.research_quarantine_required'),0)
+               OR json_extract(s.manifest,'$.snapshot_source') IN (SELECT value FROM json_each(?)))
         ORDER BY t.rowid LIMIT ?
-    """, (now, include_quarantined, limit)).fetchall()
+    """, (now, json.dumps(enabled_quarantined_sources), limit)).fetchall()
     return [dict(row) for row in rows]
