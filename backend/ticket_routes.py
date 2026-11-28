@@ -33,12 +33,14 @@ def register(app, actor, permit, conn, event):
         for row in rows:
             canonical_closed = tickets.is_canonically_closed(planning, row["id"])
             row["effective_status"] = "closed" if canonical_closed else row["status"]
-            if row["status"] == "closed":
-                continue
             metadata = planning.get(row["id"], {})
-            if canonical_closed and row["id"] in approvals:
-                row["canonical_approval"] = approvals[row["id"]]
             if canonical_closed:
+                if metadata.get("evidence") != row["evidence"]:
+                    row["canonical_closure_evidence"] = metadata["evidence"]
+                if row["status"] != "closed" and row["id"] in approvals:
+                    row["canonical_approval"] = approvals[row["id"]]
+                continue
+            if row["status"] == "closed":
                 continue
             row["next_action"] = metadata.get("next_action") or ""
             row["blocker"] = metadata.get("blocker") or ""

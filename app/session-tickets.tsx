@@ -2,7 +2,7 @@
 import {useEffect,useState} from 'react';
 import TicketReview from './ticket-review';
 import TicketReleaseEvidence from './ticket-release-evidence';
-type Ticket={id:string;version:number;title:string;area:string;status:string;effective_status?:string;owner:string;leader:string;acceptance:string;evidence:string;dependencies:string[];next_action?:string;blocker?:string;canonical_approval?:{authority:string;scope:string}};
+type Ticket={id:string;version:number;title:string;area:string;status:string;effective_status?:string;owner:string;leader:string;acceptance:string;evidence:string;dependencies:string[];next_action?:string;blocker?:string;canonical_closure_evidence?:string;canonical_approval?:{authority:string;scope:string}};
 export default function SessionTickets(){
  const [rows,setRows]=useState<Ticket[]>([]),[query,setQuery]=useState(''),[error,setError]=useState('');
  const [loaded,setLoaded]=useState(false);
@@ -65,6 +65,6 @@ export default function SessionTickets(){
  prerequisites={unmetPrerequisites(r)} onChange={()=>setRefreshVersion(value=>value+1)}/>}
  {r.blocker&&<p><strong>Blocker</strong> {r.blocker}</p>}
  {r.next_action&&<p><strong>Next action</strong> {r.next_action}</p>}
- <p><strong>Acceptance</strong> {r.acceptance}</p><p><strong>Live evidence</strong> {r.evidence}</p><TicketReleaseEvidence ticketId={r.id}/>
+ <p><strong>Acceptance</strong> {r.acceptance}</p>{r.canonical_closure_evidence&&<p><strong>Canonical closure evidence</strong> {r.canonical_closure_evidence}</p>}<p><strong>Live evidence</strong> {r.evidence}</p><TicketReleaseEvidence ticketId={r.id}/>
  {r.dependencies.length>0&&<p>Depends on {r.dependencies.join(', ')}</p>}</details>)}</div></section>
 }
