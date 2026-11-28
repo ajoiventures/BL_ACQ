@@ -18,7 +18,7 @@ class FunnelDecision(BaseModel):
 
 class Start(BaseModel):
     request_id:str=Field(min_length=1,max_length=128)
-    backend:Literal['cpu_reference','cuda']='cuda'
+    backend:Literal['cpu_reference','cuda']='cpu_reference'
     batch_size:int=Field(default=1000,ge=1,le=10000)
     cohort_id:str|None=Field(default=None,min_length=1,max_length=64)
     snapshot_source:Literal['retained','orange_2026_final_roll','seminole_2026_final_roll','lake_2026_final_roll','osceola_2026_final_roll','volusia_2026_final_roll','demo']='retained'

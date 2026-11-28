@@ -49,7 +49,7 @@ function ParcelSourceObservations({context}: {context: Evidence['source_context'
 }
 
 export default function AcquisitionControl(){
- const [runs,setRuns]=useState<Run[]>([]),[run,setRun]=useState<Run|null>(null),[page,setPage]=useState<Page|null>(null),[query,setQuery]=useState(''),[backend,setBackend]=useState('cuda'),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [runs,setRuns]=useState<Run[]>([]),[run,setRun]=useState<Run|null>(null),[page,setPage]=useState<Page|null>(null),[query,setQuery]=useState(''),[backend,setBackend]=useState('cpu_reference'),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [reportedUnits,setReportedUnits]=useState('');
  const appliedSearch=useRef({query:'',units:''});
  const [city,setCity]=useState(''),[code,setCode]=useState(''),[cohort,setCohort]=useState<Cohort|null>(null),[evidence,setEvidence]=useState<Evidence|null>(null);
