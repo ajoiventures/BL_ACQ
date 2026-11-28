@@ -97,6 +97,26 @@ def register(app,actor,permit,conn,event):
             "authority": planning.AUTHORITY,
         }
 
+    @app.get('/api/cities-planning/research/college-park-job-flows')
+    def college_park_job_flows(
+        domain: Literal['COMMERCIAL', 'MAIN_STREET_INSTITUTIONAL'],
+        who=Depends(reader),
+    ):
+        permit(who, domain)
+        root = Path(__file__).resolve().parents[1]
+        try:
+            baseline, verification = load_verified_baseline(root)
+            with (root / 'docs/economic-development/college-park-lodes-job-flows.json').open('rb') as stream:
+                raw = stream.read(8193)
+            if len(raw) > 8192 or sha256(raw).hexdigest() != '7c94304da1a1dc81fdf2d51675d0222446a717d4d1320bf88f535db4639ea206':
+                raise ValueError('Job flow receipt digest changed')
+            receipt = json.loads(raw)
+            if receipt['boundary_sha256'] != baseline['municipal_boundary_sha256']:
+                raise ValueError('Job flow boundary differs from the baseline')
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            raise HTTPException(503, 'College Park job flow verification unavailable') from exc
+        return {**receipt, 'baseline_sha256': verification['baseline_sha256']}
+
     @app.get('/api/cities-planning/research/orlando-hpi')
     def orlando_hpi_forecast(who=Depends(reader)):
         permit(who, 'MAIN_STREET_INSTITUTIONAL')

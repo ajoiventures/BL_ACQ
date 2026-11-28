@@ -74,6 +74,13 @@ type BaselineReadback = {
   };
 };
 
+type JobFlows = {
+  baseline_sha256: string;
+  year: number;
+  scope: string;
+  scopes: Record<string, {block_count: number; counts: {entering: number; leaving: number; within: number}}>;
+};
+
 const labels: Record<string, string> = {
   reported_housing_units: 'Assessor-reported housing',
   open_business_receipt_cases: 'Open business receipt cases',
@@ -92,17 +99,24 @@ export default function CollegeParkBaseline({
   const [data, setData] = useState<BaselineReadback | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [flows, setFlows] = useState<JobFlows | null>(null);
 
   async function refresh() {
     setBusy(true);
     setError('');
     setData(null);
+    setFlows(null);
     try {
       const query = new URLSearchParams({domain});
       const response = await fetch('/api/cities-planning/research/college-park-baseline?' + query, {cache: 'no-store'});
       const body = await response.json();
       if (!response.ok) throw Error(typeof body.detail === 'string' ? body.detail : 'Baseline unavailable');
       setData(body);
+      const flowResponse = await fetch('/api/cities-planning/research/college-park-job-flows?' + query, {cache: 'no-store'}).catch(() => null);
+      if (flowResponse?.ok) {
+        const report: JobFlows | null = await flowResponse.json().catch(() => null);
+        if (report?.baseline_sha256 === body.revision_sha256) setFlows(report);
+      }
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Baseline unavailable');
     } finally {
@@ -133,6 +147,14 @@ export default function CollegeParkBaseline({
         <p>{data.baseline.regional_comparison.eviction_filings.period_total.toLocaleString('en-US')} filings, {data.baseline.regional_comparison.eviction_filings.period}.</p>
         <p>{data.baseline.regional_comparison.eviction_filings.limits}</p>
         <a href={data.baseline.regional_comparison.eviction_filings.source_url}>UF Shimberg Center</a>
+      </details>}
+      {flows && <details>
+        <summary>Florida home and workplace job flows · {flows.year}</summary>
+        {Object.entries(flows.scopes).map(([method, row]) => <div key={method}>
+          <h3>{methods[method] ?? method}</h3>
+          <p>{row.block_count} Census blocks · {row.counts.entering.toLocaleString('en-US')} entering · {row.counts.leaving.toLocaleString('en-US')} leaving · {row.counts.within.toLocaleString('en-US')} within.</p>
+        </div>)}
+        <p>{flows.scope}</p>
       </details>}
       <details>
         <summary>Orlando citywide comparison</summary>
