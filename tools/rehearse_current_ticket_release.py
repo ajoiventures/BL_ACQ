@@ -71,7 +71,22 @@ def main():
     applied = cli(db, "--apply", "--expect-sha", candidate_sha, "--expect-state", before, "--backup", backup)
     after, actual_rows, actual_audit = snapshot(db)
     assert applied["applied"] and applied["existing_states_preserved"] == applied["existing_evidence_preserved"] == 145
-    assert actual_rows == original_rows and actual_audit[:-1] == original_audit
+    changed = set(applied["metadata_updated"])
+    assert [row["id"] for row in actual_rows] == [row["id"] for row in original_rows]
+    candidate = {row["id"]: row for row in current}
+    for original, actual in zip(original_rows, actual_rows):
+        expected = dict(original)
+        if original["id"] in changed:
+            incoming = candidate[original["id"]]
+            expected.update({key: incoming[key] for key in ("title", "leader", "owner", "acceptance")})
+            expected["dependencies"] = json.dumps(incoming["dependencies"])
+            expected["version"] += 1
+        assert actual == expected
+    assert actual_audit[:len(original_audit)] == original_audit
+    metadata_events = actual_audit[len(original_audit):-1]
+    assert len(metadata_events) == len(changed)
+    assert all(row["action"] == "TICKET_METADATA_SYNC" for row in metadata_events)
+    assert {row["object_id"] for row in metadata_events} == changed
     assert actual_audit[-1]["action"] == "RELEASE_SYNC"
     assert snapshot(backup) == (before, original_rows, original_audit)
     replay_backup = temp / "replay-backup.db"
