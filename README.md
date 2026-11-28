@@ -30,3 +30,7 @@ npm.cmd exec -- next dev --hostname 127.0.0.1 --port 3000
 ```
 
 Open `http://127.0.0.1:3000/acquisition`, select CPU reference, create a run and run the pipeline. All four records remain on research hold.
+
+### Enable the Seminole research snapshot
+
+In the API process, set `BR_SEMINOLE_RESEARCH_ARCHIVE` to the absolute path of an authorized local copy of the FDOR 2026 Seminole final NAL ZIP. Restart the API and select the Seminole research source in Acquisition Control. Use an isolated local database for research. The archive is verified before intake. Unit and building counts are assessor-reported. QGIS bulk export is disabled for this source.

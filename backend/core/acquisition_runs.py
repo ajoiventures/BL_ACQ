@@ -8,6 +8,7 @@ import numpy as np
 from .acquisition_batch import FIELDS,screen,summarize,BackendUnavailable
 from tools.run_acquisition_batch import reconcile
 from . import acquisition_leases as leases, acquisition_tasks as tasks, property_features as pf
+from . import seminole_roll
 from .orange_roll_context import bind_orange_context
 
 
@@ -41,6 +42,11 @@ def snapshot(db, source="retained"):
         ]
         manifest = {"snapshot_source": "demo", "fixture_version": 1,
                     "authority": "RESEARCH_ONLY", "synthetic": True}
+    elif source == seminole_roll.SOURCE and seminole_archive():
+        try:
+            rows, manifest = seminole_roll.load(seminole_archive())
+        except OSError as exc:
+            raise ValueError("Seminole research archive is unavailable") from exc
     elif source == "orange_2026_final_roll":
         rows, manifest = orange_research_snapshot()
     else:
@@ -88,13 +94,17 @@ def orange_research_enabled():
     return os.getenv("BR_ENABLE_ORANGE_RESEARCH_SNAPSHOT") == "1"
 
 
+def seminole_archive():
+    return os.getenv('BR_SEMINOLE_RESEARCH_ARCHIVE')
+
+
 def snapshot_available(db, snapshot_id):
     record = db.execute("SELECT manifest FROM acq_snapshots WHERE id=?", (snapshot_id,)).fetchone()
     if record is None:
         raise LookupError("Snapshot not found")
     manifest = json.loads(record[0])
-    if (manifest.get("research_quarantine_required")
-            and not orange_research_enabled()):
+    enabled = seminole_archive() if manifest.get("snapshot_source") == seminole_roll.SOURCE else orange_research_enabled()
+    if manifest.get("research_quarantine_required") and not enabled:
         raise LookupError("Research snapshot is unavailable")
     return manifest
 

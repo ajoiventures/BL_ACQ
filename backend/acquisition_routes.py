@@ -21,7 +21,7 @@ class Start(BaseModel):
     backend:Literal['cpu_reference','cuda']='cuda'
     batch_size:int=Field(default=1000,ge=1,le=10000)
     cohort_id:str|None=Field(default=None,min_length=1,max_length=64)
-    snapshot_source:Literal['retained','orange_2026_final_roll','demo']='retained'
+    snapshot_source:Literal['retained','orange_2026_final_roll','seminole_2026_final_roll','demo']='retained'
 class Step(BaseModel):
     version:int=Field(ge=1)
     action:Literal['advance','pause','resume','cancel']
@@ -209,6 +209,8 @@ def register(app,actor,permit,conn,event):
         sources = ["retained"]
         if runs.orange_research_enabled():
             sources.append("orange_2026_final_roll")
+        if runs.seminole_archive():
+            sources.append("seminole_2026_final_roll")
         return {"sources": sources}
 
     @app.get('/api/acquisition-runs/{run_id}')
