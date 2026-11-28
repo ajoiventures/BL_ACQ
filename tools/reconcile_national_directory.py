@@ -51,7 +51,17 @@ def parse_html(text):
 
 def reconcile(rows,old_raw):
     old=list(csv.DictReader(io.StringIO(old_raw.decode('utf-8-sig'))))
-    old_keys={key(r):r['program_key'] for r in old}
+    old_keys={}
+    previous_ids=set()
+    for row in old:
+        if set(row) != set(FIELDS) or not all(isinstance(value, str) and value.strip() for value in row.values()):
+            raise ValueError('Invalid previous roster row')
+        identity=key(row)
+        program_id=row['program_key']
+        if identity in old_keys or program_id in previous_ids:
+            raise ValueError('Duplicate identity in previous roster')
+        old_keys[identity]=program_id
+        previous_ids.add(program_id)
     groups=defaultdict(list)
     for row in rows:
         if set(row)!={'name','city','state','designation'} or not all(isinstance(v,str) and v.strip() for v in row.values()) or row['state'] not in STATES or row['designation'] not in DESIGNATIONS:
