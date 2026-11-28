@@ -8,7 +8,7 @@ import numpy as np
 from .acquisition_batch import FIELDS,screen,summarize,BackendUnavailable
 from tools.run_acquisition_batch import reconcile
 from . import acquisition_leases as leases, acquisition_tasks as tasks, property_features as pf
-from . import seminole_roll
+from . import county_final_roll
 from .orange_roll_context import bind_orange_context
 
 
@@ -44,11 +44,11 @@ def snapshot(db, source="retained"):
         ]
         manifest = {"snapshot_source": "demo", "fixture_version": 1,
                     "authority": "RESEARCH_ONLY", "synthetic": True}
-    elif source == seminole_roll.SOURCE and seminole_archive():
+    elif source in county_final_roll.ROLLS and county_archive(source):
         try:
-            rows, manifest = seminole_roll.load(seminole_archive())
+            rows, manifest = county_final_roll.load(county_archive(source), source)
         except OSError as exc:
-            raise ValueError("Seminole research archive is unavailable") from exc
+            raise ValueError("County research archive is unavailable") from exc
     elif source == "orange_2026_final_roll":
         rows, manifest = orange_research_snapshot()
     else:
@@ -96,15 +96,14 @@ def orange_research_enabled():
     return os.getenv("BR_ENABLE_ORANGE_RESEARCH_SNAPSHOT") == "1"
 
 
-def seminole_archive():
-    return os.getenv('BR_SEMINOLE_RESEARCH_ARCHIVE')
+def county_archive(source):
+    county = county_final_roll.ROLLS[source].county.upper()
+    return os.getenv(f'BR_{county}_RESEARCH_ARCHIVE')
 
 
 def enabled_quarantined_sources():
-    return [source for source, enabled in (
-        ("orange_2026_final_roll", orange_research_enabled()),
-        (seminole_roll.SOURCE, bool(seminole_archive())),
-    ) if enabled]
+    sources = ["orange_2026_final_roll"] if orange_research_enabled() else []
+    return sources + [source for source in county_final_roll.ROLLS if county_archive(source)]
 
 
 def snapshot_available(db, snapshot_id):
