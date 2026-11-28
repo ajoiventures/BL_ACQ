@@ -552,10 +552,10 @@ def register(app,actor,permit,conn,event):
             except LookupError as e:raise HTTPException(404,str(e)) from e
             except ValueError as e:raise HTTPException(409,str(e)) from e
     @app.get('/api/acquisition-runs/{run_id}/properties')
-    def properties(run_id:str,q:str=Query(default='',max_length=64),limit:int=Query(default=25,ge=1,le=100),offset:int=Query(default=0,ge=0),who=Depends(allowed)):
+    def properties(run_id:str,q:str=Query(default='',max_length=64),limit:int=Query(default=25,ge=1,le=100),offset:int=Query(default=0,ge=0),reported_units:int|None=Query(None,ge=2,le=4),who=Depends(allowed)):
         with conn() as db:
             try:
-                run=runs.get(db,run_id);out=runs.properties(db,run['snapshot_id'],q,limit,offset)
+                run=runs.get(db,run_id);out=runs.properties(db,run['snapshot_id'],q,limit,offset,reported_units=reported_units)
                 import json
                 for item in out['items']:
                     row=db.execute('SELECT result FROM acq_results WHERE run_id=? AND parcel_key=?',(run_id,item['parcel_key'])).fetchone()
@@ -570,6 +570,7 @@ def register(app,actor,permit,conn,event):
         run_id:str=Field(min_length=1,max_length=64)
         city:str=Field(default='',max_length=100)
         use_code:str=Field(default='',max_length=8)
+        reported_units:int|None=Field(default=None,ge=2,le=4,strict=True)
         site_receipt_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
         path_id: str | None = Field(default=None, min_length=1, max_length=100)
     @app.post('/api/acquisition-cohorts')
@@ -580,7 +581,7 @@ def register(app,actor,permit,conn,event):
                 r = runs.get(db, body.run_id)
                 shortlist = None
                 if body.site_receipt_id or body.path_id:
-                    if not body.site_receipt_id or not body.path_id or body.city or body.use_code:
+                    if not body.site_receipt_id or not body.path_id or body.city or body.use_code or body.reported_units is not None:
                         raise ValueError("A site shortlist requires a receipt and path without inventory filters")
                     row = db.execute("SELECT receipt FROM investment_path_receipts WHERE id=?",
                                      (body.site_receipt_id,)).fetchone()
@@ -598,7 +599,7 @@ def register(app,actor,permit,conn,event):
                                  "boundary_revision": site["boundary_revision"],
                                  "record_sha256": context["record_sha256"],
                                  "evidence_state": "SOURCE_REPORTED_RESEARCH"}
-                c = cohorts.freeze(db, r["snapshot_id"], body.city, body.use_code, shortlist=shortlist)
+                c = cohorts.freeze(db, r["snapshot_id"], body.city, body.use_code, reported_units=body.reported_units, shortlist=shortlist)
                 if not c['replay']:event(db,'COMMERCIAL',who,'ACQ_COHORT_FREEZE',c['id'],{'total':c['total'],'snapshot_id':r['snapshot_id'],'filters':c['manifest']['filters'],'shortlist':shortlist})
                 return c
             except LookupError as e:raise HTTPException(404,str(e)) from e

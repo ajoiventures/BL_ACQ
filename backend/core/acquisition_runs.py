@@ -182,13 +182,18 @@ def step(db,run_id,version,action,lease_id=None):
     return get(db,run_id)
 
 
-def properties(db,snapshot_id,q,limit,offset):
+def properties(db, snapshot_id, q, limit, offset, *, reported_units=None):
     r=db.execute('SELECT manifest,total FROM acq_snapshots WHERE id=?',(snapshot_id,)).fetchone()
     if r is None:raise LookupError('Snapshot not found')
     snapshot_available(db, snapshot_id)
-    params=(snapshot_id,q)
-    count=db.execute('SELECT count(*) FROM acq_parcels WHERE snapshot_id=? AND instr(parcel_key,?)>0',params).fetchone()[0]
-    rows=db.execute('SELECT record FROM acq_parcels WHERE snapshot_id=? AND instr(parcel_key,?)>0 ORDER BY ordinal LIMIT ? OFFSET ?',(*params,limit,offset))
+    criteria = "snapshot_id=? AND instr(parcel_key,?)>0"
+    params = (snapshot_id, q)
+    if reported_units is not None:
+        criteria += " AND json_extract(record, '$.reported_units')=?"
+        params += (reported_units,)
+    count = db.execute(f"SELECT count(*) FROM acq_parcels WHERE {criteria}", params).fetchone()[0]
+    rows = db.execute(f"SELECT record FROM acq_parcels WHERE {criteria} ORDER BY ordinal LIMIT ? OFFSET ?",
+                      (*params, limit, offset))
     return {'snapshot_id':snapshot_id,'manifest':json.loads(r['manifest']),'matches':count,'offset':offset,'items':[json.loads(x[0]) for x in rows]}
 
 

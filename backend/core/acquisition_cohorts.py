@@ -32,21 +32,34 @@ def filters(city='',use_code=''):
     if len(city)>100 or len(use_code)>8 or (use_code and not use_code.isascii()) or (use_code and not use_code.isdigit()):raise ValueError('Invalid cohort filter')
     return {'source_city':city,'source_use_code':use_code}
 
-def select_keys(db,key,f):
-    # Both conditions must match the SAME source observation. No cross-row false matches.
-    if not f['source_city'] and not f['source_use_code']:
-        return db.execute('SELECT parcel_key FROM acq_parcels WHERE snapshot_id=? ORDER BY parcel_key',(key,))
-    clauses=['snapshot_id=?'];params=[key]
-    for col,val in [('city',f['source_city']),('use_code',f['source_use_code'])]:
-        if val:clauses.append(col+'=?');params.append(val)
-    return db.execute('SELECT DISTINCT parcel_key FROM acq_observation_index WHERE '+' AND '.join(clauses)+' ORDER BY parcel_key',params)
+def select_keys(db, key, f):
+    clauses = ["p.snapshot_id=?"]
+    params = [key]
+    if "reported_units" in f:
+        clauses.append("json_extract(p.record, '$.reported_units')=?")
+        params.append(f["reported_units"])
+    observation_clauses = ["o.snapshot_id=p.snapshot_id", "o.parcel_key=p.parcel_key"]
+    for column, value in (("city", f["source_city"]), ("use_code", f["source_use_code"])):
+        if value:
+            observation_clauses.append(f"o.{column}=?")
+            params.append(value)
+    if len(observation_clauses) > 2:
+        clauses.append("EXISTS (SELECT 1 FROM acq_observation_index o WHERE "
+                       + " AND ".join(observation_clauses) + ")")
+    return db.execute("SELECT p.parcel_key FROM acq_parcels p WHERE " + " AND ".join(clauses)
+                      + " ORDER BY p.parcel_key", params)
 
-def freeze(db,key,city='',use_code='', *, shortlist=None):
+
+def freeze(db,key,city='',use_code='', *, reported_units=None, shortlist=None):
     s=db.execute('SELECT manifest,total FROM acq_snapshots WHERE id=?',(key,)).fetchone()
     if not s:raise LookupError('Snapshot not found')
     snapshot_available(db,key)
     f=filters(city,use_code);index_snapshot(db,key)
-    if any(f.values()) and not db.execute('SELECT 1 FROM acq_observation_index WHERE snapshot_id=? LIMIT 1',(key,)).fetchone():
+    if reported_units is not None:
+        if type(reported_units) is not int or reported_units not in (2, 3, 4) or shortlist:
+            raise ValueError("Invalid reported-unit filter for this cohort")
+        f["reported_units"] = reported_units
+    if (f['source_city'] or f['source_use_code']) and not db.execute('SELECT 1 FROM acq_observation_index WHERE snapshot_id=? LIMIT 1',(key,)).fetchone():
         raise ValueError('Snapshot lacks source observation index; create a fresh run')
     manifest={'version':1,'snapshot_id':key,'filters':f,'source_manifest':json.loads(s['manifest']), 'authority':'RESEARCH_ONLY','legal_unit_basis':'UNKNOWN','geometry':'NOT_SUPPLIED'}
     if shortlist:
