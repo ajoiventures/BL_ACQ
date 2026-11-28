@@ -6,6 +6,7 @@ import json
 import re
 from pathlib import Path
 from dataclasses import dataclass
+from copy import deepcopy
 from zipfile import ZipFile
 
 from .acquisition_source_gate import Purpose, route
@@ -40,15 +41,11 @@ ROLLS = {
 }
 
 
-def load(path, source):
-    roll = ROLLS[source]
-    gate = route("FDOR", Purpose.COMMERCIAL_RESEARCH)
-    if gate["disposition"] != "HOLD" or gate["data_release_authorized"]:
-        raise ValueError("Unexpected disposition for the county research archive")
-    with Path(path).open("rb") as stream:
-        raw = stream.read(roll.archive_bytes + 1)
-    if len(raw) != roll.archive_bytes or hashlib.sha256(raw).hexdigest() != roll.sha256:
-        raise ValueError("county roll archive size or digest mismatch")
+# At most one projected cohort per allowlisted archive. Original bytes are not retained.
+_verified_projections = {}
+
+
+def parse_projection(raw, roll):
     seen = set()
     records = []
     with ZipFile(io.BytesIO(raw)) as archive:
@@ -83,9 +80,25 @@ def load(path, source):
                                 "source_observations": [{"feature_id": identity, "city": "", "use_code": code}]})
     if len(seen) != roll.inventory or len(records) != roll.targets:
         raise ValueError("county roll counts differ from pinned coverage")
-    return sorted(records, key=lambda row: row["parcel_key"]), {
+    records.sort(key=lambda row: row["parcel_key"])
+    return records
+
+
+def load(path, source):
+    roll = ROLLS[source]
+    gate = route("FDOR", Purpose.COMMERCIAL_RESEARCH)
+    if gate["disposition"] != "HOLD" or gate["data_release_authorized"]:
+        raise ValueError("Unexpected disposition for the county research archive")
+    with Path(path).open("rb") as stream:
+        raw = stream.read(roll.archive_bytes + 1)
+    if len(raw) != roll.archive_bytes or hashlib.sha256(raw).hexdigest() != roll.sha256:
+        raise ValueError("county roll archive size or digest mismatch")
+    if roll not in _verified_projections:
+        _verified_projections[roll] = parse_projection(raw, roll)
+    records = deepcopy(_verified_projections[roll])
+    return records, {
         "snapshot_source": source, "source_url": DIRECTORY + f"{roll.county}%20{roll.dor_code}%20Final%20NAL%202026.zip", "archive_sha256": roll.sha256,
-        "member": roll.member, "schema_sha256": SCHEMA_SHA, "county_fips": roll.fips, "inventory_count": len(seen),
+        "member": roll.member, "schema_sha256": SCHEMA_SHA, "county_fips": roll.fips, "inventory_count": roll.inventory,
         "source_gate": gate, "authority": "RESEARCH_ONLY",
         "legal_unit_basis": "UNKNOWN", "research_quarantine_required": True,
     }
