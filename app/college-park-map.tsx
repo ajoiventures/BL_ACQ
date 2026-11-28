@@ -18,7 +18,7 @@ type Result = {
 };
 const initial: View = {longitude: -81.3905, latitude: 28.5721, zoom: 15};
 const dossierSnapshot = '2026-11-24';
-const dossierParcels = new Set<string>();
+const dossierParcels = new Set(['292211305619240', '292223000000003', '292223949000010']);
 const width = 800;
 const height = 430;
 
@@ -33,7 +33,108 @@ function bounds(view: View) {
   };
 }
 
-export default function CollegeParkMap() {
+type PermitEvidence = {
+  permit_rows: number;
+  permit_final_date_summary?: Record<string, number>;
+  permit_date_order_summary?: Record<string, number>;
+};
+
+type DossierRevision = {revision_sha256: string; as_of: string};
+
+function PermitSummary({url}: {url: string}) {
+  const [requested, setRequested] = useState(false);
+  const [data, setData] = useState<PermitEvidence | null>(null);
+  const [revisions, setRevisions] = useState<DossierRevision[] | null>(null);
+  const [historyError, setHistoryError] = useState('');
+  const [capturing, setCapturing] = useState(false);
+  const [captured, setCaptured] = useState('');
+  const [captureError, setCaptureError] = useState('');
+  const [refresh, setRefresh] = useState(0);
+  const historyUrl = url.split('?')[0] + '/revisions';
+  const [error, setError] = useState('');
+  useEffect(() => {
+    if (!requested) return;
+    const request = new AbortController();
+    fetch(url, {cache: 'no-store', signal: request.signal})
+      .then(async response => {
+        const body = await response.json();
+        if (!response.ok) throw Error(typeof body.detail === 'string' ? body.detail : 'Permit evidence unavailable');
+        if (!request.signal.aborted) setData(body);
+      })
+      .catch(error => {
+        if (!request.signal.aborted) setError(error.message);
+      });
+    setHistoryError('');
+    fetch(historyUrl + '?limit=20', {cache: 'no-store', signal: request.signal})
+      .then(async response => {
+        if (!response.ok) throw Error('Dossier history unavailable');
+        const body = await response.json();
+        if (!request.signal.aborted) setRevisions(body.items);
+      })
+      .catch(error => {
+        if (!request.signal.aborted) setHistoryError(error.message);
+      });
+    return () => request.abort();
+  }, [requested, url, historyUrl, refresh]);
+
+  async function capture() {
+    setCapturing(true);
+    setCaptureError('');
+    setCaptured('');
+    try {
+      const response = await fetch(historyUrl + '?' + new URLSearchParams({as_of: dossierSnapshot}), {
+        method: 'POST', cache: 'no-store',
+      });
+      const body = await response.json();
+      if (!response.ok) throw Error(typeof body.detail === 'string' ? body.detail : 'Could not capture dossier revision');
+      setCaptured(body.revision_sha256);
+      setRefresh(count => count + 1);
+    } catch (error) {
+      setCaptureError((error as Error).message);
+    } finally {
+      setCapturing(false);
+    }
+  }
+
+  const dates = data?.permit_final_date_summary;
+  const order = data?.permit_date_order_summary;
+  return <div>
+    <button type="button" disabled={requested} onClick={() => setRequested(true)}>Read permit date summary</button>
+    {requested && !data && !error && <p role="status">Loading permit dates…</p>}
+    {error && <p role="alert">{error}</p>}
+    {data && <div aria-live="polite">
+      <p>{data.permit_rows} retained permits</p>
+      {dates && order ? <ul>
+        <li>Final date reported by the snapshot cutoff {dates.DATE_REPORTED ?? 0}</li>
+        <li>Finaled status with no final date {dates.FINALED_DATE_MISSING ?? 0}</li>
+        <li>Other records with no final date {dates.NOT_REPORTED ?? 0}</li>
+        <li>Invalid final dates or dates after cutoff {(dates.INVALID_REPORTED_DATE ?? 0) + (dates.AFTER_CUTOFF ?? 0)}</li>
+        <li>Final date before issuance {order.FINAL_BEFORE_ISSUE ?? 0}</li>
+        <li>Issue and final dates not comparable {order.NOT_COMPARABLE ?? 0}</li>
+      </ul> : <p>Date summary unavailable for this revision.</p>}
+    </div>}
+    <a href={url}>Open dated parcel evidence ({dossierSnapshot})</a>
+    {requested && <div>
+      <h4>Retained revisions</h4>
+      <button type="button" disabled={!data || capturing} onClick={capture}>
+        {capturing ? 'Capturing revision…' : 'Capture dossier revision'}
+      </button>
+      {captured && <p role="status">Saved revision {captured.slice(0, 12)}</p>}
+      {captureError && <p role="alert">{captureError}</p>}
+      {historyError ? <p role="alert">{historyError}</p> : revisions === null ?
+        <p role="status">Loading revision history…</p> : revisions.length === 0 ?
+        <p>No captured revisions.</p> : <ul>{revisions.map(revision =>
+          <li key={revision.revision_sha256}><a href={historyUrl + '/' + encodeURIComponent(revision.revision_sha256)}>
+            {revision.as_of} · {revision.revision_sha256.slice(0, 12)}
+          </a></li>
+        )}</ul>}
+    </div>}
+  </div>;
+}
+
+export default function CollegeParkMap({onReview}: {
+  onReview?: (parcelId: string) => void;
+}) {
   const [view, setView] = useState(initial);
   const [result, setResult] = useState<Result | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -149,9 +250,11 @@ export default function CollegeParkMap() {
       <h3>{parcel.properties.address}</h3>
       <p>Parcel {parcel.id} · {parcel.properties.reported_units} assessment-reported units · {parcel.properties.decision}</p>
       <p>Lawful units {parcel.properties.lawful_units ?? 'unknown'}</p>
-      {dossierParcels.has(parcel.id) && <a href={`/api/acquisition-dossiers/college-park/${parcel.id}?as_of=${dossierSnapshot}`}>
-        Open dated parcel evidence ({dossierSnapshot})
-      </a>}
+      {onReview && <button type="button" onClick={() => onReview(parcel.id)}>
+        Review parcel in selected run
+      </button>}
+      {dossierParcels.has(parcel.id) && <PermitSummary key={parcel.id}
+        url={`/api/acquisition-dossiers/college-park/${parcel.id}?as_of=${dossierSnapshot}`} />}
     </div>}
     {result && <details>
       <summary>Geometry and source records</summary>
