@@ -132,7 +132,7 @@ CREATE TRIGGER IF NOT EXISTS no_audit_delete BEFORE DELETE ON audit BEGIN SELECT
      sid=f'{prefix}{num:0{len(start)}d}'; title=desc.split('|')[0].split('. ')[0][:150]
      c.execute('INSERT OR IGNORE INTO skills VALUES(?,?,?,?,?,?,?)',(sid,title,line,'https://docs.google.com/document/d/1__WnbVKG88waX1ACak_wBMeonKbRWAjWhsxK8yRSop0/edit',json.dumps(['Evidence provenance','Domain permissions','Independent acceptance review']),'SPECIFIED','L1'))
   from site_academy import catalog, readable
-  for item in catalog():
+  for item in catalog(allow_missing=os.getenv('BR_SAMPLE_MODE') == '1'):
    locator = item.get('pages') or item.get('cells') or item.get('source', '')
    description = '\n\n'.join([item['reference'] + ' · ' + readable(locator),
                               readable(item['procedure']), 'Deliverable — ' + readable(item['output']),

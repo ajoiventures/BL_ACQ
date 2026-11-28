@@ -21,7 +21,7 @@ class Start(BaseModel):
     backend:Literal['cpu_reference','cuda']='cuda'
     batch_size:int=Field(default=1000,ge=1,le=10000)
     cohort_id:str|None=Field(default=None,min_length=1,max_length=64)
-    snapshot_source:Literal['retained','orange_2026_final_roll']='retained'
+    snapshot_source:Literal['retained','orange_2026_final_roll','demo']='retained'
 class Step(BaseModel):
     version:int=Field(ge=1)
     action:Literal['advance','pause','resume','cancel']
@@ -204,6 +204,8 @@ def register(app,actor,permit,conn,event):
             except ValueError as e:raise HTTPException(409,str(e)) from e
     @app.get('/api/acquisition-runs/sources')
     def available_sources(who=Depends(allowed)):
+        if runs.sample_mode():
+            return {"sources": ["demo"]}
         sources = ["retained"]
         if runs.orange_research_enabled():
             sources.append("orange_2026_final_roll")

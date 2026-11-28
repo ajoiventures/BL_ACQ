@@ -1,6 +1,7 @@
 """Scoped project commitments and independently reviewable delivery claims."""
 import hashlib
 import json
+import os
 from pathlib import Path
 
 SEED = Path(__file__).resolve().parents[2] / "docs/session-tickets.json"
@@ -12,8 +13,17 @@ class TicketError(Exception):
         super().__init__(detail)
         self.code = code
 
+def read_manifest(source):
+    try:
+        return source.read_bytes()
+    except FileNotFoundError:
+        if source == SEED and os.getenv("BR_SAMPLE_MODE") == "1":
+            return b"[]"
+        raise
+
+
 def import_manifest(db, event, source=SEED):
-    rows = json.loads(source.read_text(encoding="utf-8"))
+    rows = json.loads(read_manifest(source))
     db.execute("""CREATE TABLE IF NOT EXISTS project_tickets(
         id TEXT PRIMARY KEY, area TEXT NOT NULL, domain TEXT NOT NULL,
         title TEXT NOT NULL, leader TEXT NOT NULL, owner TEXT NOT NULL,
@@ -38,7 +48,7 @@ def import_manifest(db, event, source=SEED):
             event(db,domain,"SYSTEM","TICKET_IMPORT",item["id"],detail)
 
 def canonical_register():
-    manifest = SEED.read_bytes()
+    manifest = read_manifest(SEED)
     planning = {item["id"]: item for item in json.loads(manifest)}
     path = SEED.parent / "acquisition" / "independent-review-queue.json"
     approvals = {}

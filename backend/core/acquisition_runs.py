@@ -33,6 +33,14 @@ def initialize(db):
 def snapshot(db, source="retained"):
     if source == "retained":
         rows, manifest = reconcile()
+    elif source == "demo" and sample_mode():
+        rows = [
+            {"parcel_key": f"demo:{index}", "reported_units": units,
+             "source_observations": [{"feature_id": f"demo:{index}"}]}
+            for index, units in enumerate((2, 3, 4, None), start=1)
+        ]
+        manifest = {"snapshot_source": "demo", "fixture_version": 1,
+                    "authority": "RESEARCH_ONLY", "synthetic": True}
     elif source == "orange_2026_final_roll":
         rows, manifest = orange_research_snapshot()
     else:
@@ -70,6 +78,10 @@ def orange_research_snapshot():
         "research_quarantine_required": True,
     }
     return rows, manifest
+
+
+def sample_mode():
+    return os.getenv("BR_SAMPLE_MODE") == "1"
 
 
 def orange_research_enabled():
