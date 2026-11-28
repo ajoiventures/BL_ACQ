@@ -50,6 +50,15 @@ def load_verified_baseline(root):
                 source["jobs"], len(selection), source["blocks_without_rows"], employment["year"],
             ):
                 raise ValueError(f"Employment baseline differs for {metric}/{method}")
+    regional = baseline["regional_comparison"]
+    if "eviction_filings" in regional:
+        filings = sources["orange-county-court-filings-baseline.json"]
+        summary = regional["eviction_filings"]
+        if (filings["place_id"] != regional["place_id"]
+                or summary != {key: filings[key] for key in ("period", "period_total", "source_url", "limits")}
+                or sum(row["count"] for row in filings["monthly"]) != filings["period_total"]):
+            raise ValueError("County eviction filing summary differs from its source receipt")
+
     citywide = baseline["citywide_comparison"]
     city_employment = sources[Path(citywide["employment_comparator"]).name]
     city_housing = sources[Path(citywide["assessor_housing_comparator"]).name]

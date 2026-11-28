@@ -60,6 +60,9 @@ type BaselineReadback = {
   baseline: {
     revision: number;
     metrics: Metric[];
+    regional_comparison?: {
+      eviction_filings?: {period: string; period_total: number; source_url: string; limits: string};
+    };
     scope_gaps: Record<string, null>;
     transportation: {observed_centerline_us_survey_ft: number};
   };
@@ -119,6 +122,12 @@ export default function CollegeParkBaseline({
         </dd>
       </div>)}</dl>
       <p>Observed Edgewater Drive centerline inside the district: {Math.round(data.baseline.transportation.observed_centerline_us_survey_ft).toLocaleString('en-US')} US survey feet.</p>
+      {data.baseline.regional_comparison?.eviction_filings && <details>
+        <summary>Orange County eviction filings</summary>
+        <p>{data.baseline.regional_comparison.eviction_filings.period_total.toLocaleString('en-US')} filings, {data.baseline.regional_comparison.eviction_filings.period}.</p>
+        <p>{data.baseline.regional_comparison.eviction_filings.limits}</p>
+        <a href={data.baseline.regional_comparison.eviction_filings.source_url}>UF Shimberg Center</a>
+      </details>}
       <details>
         <summary>Orlando citywide comparison</summary>
         <h3>Employment · {data.citywide_comparators.employment.employment_year}</h3>
