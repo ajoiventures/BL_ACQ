@@ -615,5 +615,7 @@ def register(app,actor,permit,conn,event):
     @app.get('/api/acquisition-runs/{run_id}/evidence/{parcel_key}')
     def evidence(run_id:str,parcel_key:str,who=Depends(allowed)):
         with conn() as db:
-            try:return cohorts.evidence(db,runs.get(db,run_id)['snapshot_id'],parcel_key)
+            try:
+                record = cohorts.evidence(db, runs.get(db, run_id)['snapshot_id'], parcel_key)
+                return {**record, 'decision_gates': dict.fromkeys(('buyable', 'fundable', 'sellable'), 'UNKNOWN')}
             except LookupError as e:raise HTTPException(404,str(e)) from e
